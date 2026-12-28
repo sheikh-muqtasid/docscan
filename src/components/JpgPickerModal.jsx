@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SIZES, SPACING, useTheme } from '../constants/theme';
-import { getDocumentFile } from '../services/storageService';
+import { deleteTempFileQuietly } from '../services/cryptoService';
+import { decryptStoredFileToTemp } from '../services/storageService';
 
 export function JpgPickerModal({ visible, document, onSelectPage, onClose }) {
   const insets = useSafeAreaInsets();
@@ -12,6 +13,47 @@ export function JpgPickerModal({ visible, document, onSelectPage, onClose }) {
   const jpgFileNames = Array.isArray(document?.jpgFileNames) ? document.jpgFileNames : [];
   const totalPages = jpgFileNames.length;
   const bottomPadding = Math.max(insets.bottom, SPACING.lg);
+  const [previewUris, setPreviewUris] = useState({});
+  const tempFilesRef = useRef([]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const cleanup = () => {
+      tempFilesRef.current.forEach((uri) => deleteTempFileQuietly(uri));
+      tempFilesRef.current = [];
+    };
+
+    if (!visible || !document || totalPages === 0) {
+      cleanup();
+      setPreviewUris({});
+      return undefined;
+    }
+
+    (async () => {
+      const nextMap = {};
+      for (const jpgFileName of jpgFileNames) {
+        if (cancelled) break;
+        try {
+          const tempUri = await decryptStoredFileToTemp(jpgFileName);
+          if (cancelled) {
+            deleteTempFileQuietly(tempUri);
+            break;
+          }
+          tempFilesRef.current.push(tempUri);
+          nextMap[jpgFileName] = tempUri;
+          setPreviewUris((prev) => ({ ...prev, [jpgFileName]: tempUri }));
+        } catch {
+          nextMap[jpgFileName] = null;
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [visible, document?.id, totalPages]);
 
   return (
     <Modal visible={visible && Boolean(document)} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
@@ -39,12 +81,7 @@ export function JpgPickerModal({ visible, document, onSelectPage, onClose }) {
           <ScrollView style={styles.list} contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
             {jpgFileNames.map((jpgFileName, index) => {
               const pageNumber = index + 1;
-              let uri = null;
-              try {
-                uri = getDocumentFile(jpgFileName).uri;
-              } catch {
-                uri = null;
-              }
+              const uri = previewUris[jpgFileName] || null;
               return (
                 <Pressable
                   key={jpgFileName}
@@ -57,7 +94,7 @@ export function JpgPickerModal({ visible, document, onSelectPage, onClose }) {
                     {uri ? (
                       <Image source={{ uri }} style={styles.thumb} resizeMode="contain" />
                     ) : (
-                      <Ionicons name="image-outline" size={28} color={colors.textMuted} />
+                      <ActivityIndicator size="small" color={colors.primary} />
                     )}
                   </View>
                   <Text style={styles.pageLabel}>Page {pageNumber}</Text>

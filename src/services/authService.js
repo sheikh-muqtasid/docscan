@@ -10,7 +10,7 @@ import {
   statusCodes,
 } from '@react-native-google-signin/google-signin';
 import { Directory, File, Paths } from 'expo-file-system';
-import { decryptString, encryptString } from './cryptoService';
+import { decryptStringFromBase64, encryptStringToBase64, isCryptoAvailable } from './cryptoService';
 
 const ACCOUNT_FILE = 'account.enc';
 let configured = false;
@@ -41,7 +41,7 @@ export async function loadAccount() {
     }
     let json = raw;
     if (!raw.startsWith('{')) {
-      json = await decryptString(raw);
+      json = await decryptStringFromBase64(raw);
     }
     const parsed = JSON.parse(json);
     if (!parsed || typeof parsed.email !== 'string' || !parsed.email.includes('@')) {
@@ -68,8 +68,8 @@ export async function saveAccount(profile) {
   }
   const file = getAccountFile();
   const payload = JSON.stringify(safe);
-  const encrypted = await encryptString(payload);
-  await file.write(encrypted || payload);
+  const toWrite = isCryptoAvailable() ? await encryptStringToBase64(payload) : payload;
+  await file.write(toWrite);
   return safe;
 }
 

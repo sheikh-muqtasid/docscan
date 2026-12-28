@@ -14,8 +14,8 @@ export async function printDocument(document) {
   if (!sourceFile.exists) {
     throw new Error('PDF file could not be found.');
   }
-  const safeName = toSafeFileName(document.name);
-  const cachedFile = await decryptFileToTempCache(sourceFile, `docscan_dec_${safeName}`);
+  const safeName = toSafeFileName(document.name).replace(/\s+/g, '_');
+  const cachedFile = await decryptFileToTempCache(sourceFile, `docscan_share_${safeName}`);
   try {
     await Print.printAsync({ uri: cachedFile.uri });
   } finally {

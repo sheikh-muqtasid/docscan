@@ -15,8 +15,8 @@ async function prepareCachedPdf(document) {
   if (!sourceFile.exists) {
     throw new Error('PDF file could not be found.');
   }
-  const safeName = toSafeFileName(document.name);
-  return decryptFileToTempCache(sourceFile, `docscan_dec_${safeName}`);
+  const safeName = toSafeFileName(document.name).replace(/\s+/g, '_');
+  return decryptFileToTempCache(sourceFile, `docscan_share_${safeName}`);
 }
 
 export async function previewDocument(document) {
@@ -61,8 +61,8 @@ export async function shareDocumentAsJpg(document, jpgFileName, pageNumber = 1, 
   if (!sourceFile.exists) {
     throw new Error('JPG image could not be found.');
   }
-  const safeName = toSafeJpgFileName(document?.name, pageNumber, totalPages);
-  const cachedFile = await decryptFileToTempCache(sourceFile, `docscan_dec_${safeName}`);
+  const safeName = toSafeJpgFileName(document?.name, pageNumber, totalPages).replace(/\s+/g, '_');
+  const cachedFile = await decryptFileToTempCache(sourceFile, `docscan_share_${safeName}`);
 
   await Sharing.shareAsync(cachedFile.uri, {
     mimeType: 'image/jpeg',
