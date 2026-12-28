@@ -768,7 +768,7 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
     : passportFlow.isSaveModalVisible
       ? {
           defaultName: passportFlow.defaultName,
-          pageCount: 1,
+          pageCount: passportFlow.pageCount,
           isSaving: passportFlow.isSaving,
           showPageSizeOption: false,
           previewBase64Lengths: passportFlow.previewBase64Lengths,
@@ -1189,6 +1189,11 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
         onOpenEditTools={() => setEditToolsConfig({ mode: 'passport' })}
         onRotate={passportFlow.rotate90}
         onRetake={passportFlow.retake}
+        onAddPage={passportFlow.addPage}
+        onGoToPage={passportFlow.goToPage}
+        onDeletePage={passportFlow.deleteCurrentPage}
+        pageCount={passportFlow.pageCount}
+        activePageIndex={passportFlow.activePageIndex}
         onDismissBlur={passportFlow.dismissBlur}
         onSavePdf={passportFlow.continueToSave}
         onDiscard={passportFlow.discard}

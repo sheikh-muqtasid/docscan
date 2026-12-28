@@ -409,6 +409,7 @@ export async function createIdCardPdf({
  * Builds a single A4 PDF containing the open Passport photo page at real size (125 x 88 mm).
  */
 export async function createPassportPdf({
+  pages = null,
   pageUri,
   cropCorners = null,
   filter = null,
@@ -421,72 +422,97 @@ export async function createPassportPdf({
   fileSizePreset = DEFAULT_FILE_SIZE,
   onProgress,
 }) {
-  if (typeof pageUri !== 'string' || !pageUri.trim()) {
+  const inputPages =
+    Array.isArray(pages) && pages.length > 0
+      ? pages
+      : [
+          {
+            uri: pageUri,
+            cropCorners,
+            filter,
+            rotation,
+            enhanced,
+            edits: pageEdits,
+          },
+        ];
+
+  if (inputPages.some((p) => typeof p?.uri !== 'string' || !p.uri.trim())) {
     throw new Error('Missing image for Passport PDF.');
   }
 
   const preset = getFileSizePreset(fileSizePreset);
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT]);
-  page.drawRectangle({ x: 0, y: 0, width: A4_WIDTH_PT, height: A4_HEIGHT_PT, color: rgb(1, 1, 1) });
-
-  const resolvedFilter = filter || (enhanced ? 'colour' : 'original');
-  onProgress?.(`${resolvedFilter === 'original' ? 'Preparing' : 'Enhancing'} passport page...`);
-  await new Promise((resolve) => setTimeout(resolve, 16));
-
-  let processed;
-  if (cropCorners || resolvedFilter !== 'colour') {
-    processed = await processPageToImageBase64({
-      uri: pageUri,
-      cropCorners,
-      filter: resolvedFilter,
-      rotation,
-      preset,
-    });
-  } else {
-    processed = await processSingleCardSide(pageUri, enhanced, preset, rotation);
-  }
-
-  let finalBase64 = processed.base64;
-  let finalIsJpeg = processed.isJpeg;
-  const pageWatermark =
-    watermark?.enabled && (watermark.scope !== 'page' || (watermark.targetPageIndex ?? 0) === 0)
-      ? watermark
-      : null;
-  if (hasVisibleEdits(pageEdits, pageWatermark)) {
-    const rendered = await renderPageWithEditsToJpegBase64({
-      sourceBase64: processed.base64,
-      edits: pageEdits,
-      watermark: pageWatermark,
-      traceableContext,
-      signatureImageById,
-      burnMasks: true,
-      quality: preset.quality,
-    });
-    finalBase64 = rendered.base64;
-    finalIsJpeg = true;
-  }
-
-  const img = await embedImageBytes(pdfDoc, base64ToBytes(finalBase64));
-  const fit = computeContainRect(img.width, img.height, PASSPORT_WIDTH_PT, PASSPORT_HEIGHT_PT);
-  page.drawImage(img, {
-    x: (A4_WIDTH_PT - PASSPORT_WIDTH_PT) / 2 + fit.x,
-    y: (A4_HEIGHT_PT - PASSPORT_HEIGHT_PT) / 2 + fit.y,
-    width: fit.width,
-    height: fit.height,
-  });
-
   const pageJpgUris = [];
-  if (finalIsJpeg) {
-    const jpgUri = await writeTempJpg(finalBase64, 'passport', 1);
-    if (jpgUri) pageJpgUris.push(jpgUri);
+  let fallbackCount = 0;
+
+  for (let idx = 0; idx < inputPages.length; idx += 1) {
+    const item = inputPages[idx];
+    const page = pdfDoc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT]);
+    page.drawRectangle({ x: 0, y: 0, width: A4_WIDTH_PT, height: A4_HEIGHT_PT, color: rgb(1, 1, 1) });
+
+    const resolvedFilter = item.filter || (item.enhanced !== false ? 'colour' : 'original');
+    const itemRotation = item.rotation || 0;
+    onProgress?.(
+      inputPages.length > 1
+        ? `${resolvedFilter === 'original' ? 'Preparing' : 'Enhancing'} passport page ${idx + 1} of ${inputPages.length}...`
+        : `${resolvedFilter === 'original' ? 'Preparing' : 'Enhancing'} passport page...`
+    );
+    await new Promise((resolve) => setTimeout(resolve, 16));
+
+    let processed;
+    if (item.cropCorners || resolvedFilter !== 'colour') {
+      processed = await processPageToImageBase64({
+        uri: item.uri,
+        cropCorners: item.cropCorners || null,
+        filter: resolvedFilter,
+        rotation: itemRotation,
+        preset,
+      });
+    } else {
+      processed = await processSingleCardSide(item.uri, resolvedFilter !== 'original', preset, itemRotation);
+    }
+    if (processed.usedFallback) fallbackCount += 1;
+
+    let finalBase64 = processed.base64;
+    let finalIsJpeg = processed.isJpeg;
+    const pageWatermark =
+      watermark?.enabled && (watermark.scope !== 'page' || (watermark.targetPageIndex ?? 0) === idx)
+        ? watermark
+        : null;
+    if (hasVisibleEdits(item.edits || null, pageWatermark)) {
+      const rendered = await renderPageWithEditsToJpegBase64({
+        sourceBase64: processed.base64,
+        edits: item.edits || null,
+        watermark: pageWatermark,
+        traceableContext,
+        signatureImageById,
+        burnMasks: true,
+        quality: preset.quality,
+      });
+      finalBase64 = rendered.base64;
+      finalIsJpeg = true;
+    }
+
+    const img = await embedImageBytes(pdfDoc, base64ToBytes(finalBase64));
+    const fit = computeContainRect(img.width, img.height, PASSPORT_WIDTH_PT, PASSPORT_HEIGHT_PT);
+    page.drawImage(img, {
+      x: (A4_WIDTH_PT - PASSPORT_WIDTH_PT) / 2 + fit.x,
+      y: (A4_HEIGHT_PT - PASSPORT_HEIGHT_PT) / 2 + fit.y,
+      width: fit.width,
+      height: fit.height,
+    });
+
+    if (finalIsJpeg) {
+      const jpgUri = await writeTempJpg(finalBase64, 'passport', idx + 1);
+      if (jpgUri) pageJpgUris.push(jpgUri);
+    }
   }
 
   const pdfUri = await writeTempPdf(pdfDoc, 'passport');
   return {
     pdfUri,
-    pageCount: 1,
-    fallbackCount: processed.usedFallback ? 1 : 0,
+    pageCount: inputPages.length,
+    fallbackCount,
     pageJpgUris,
   };
 }

@@ -46,6 +46,8 @@ export function usePassportFlow({ onSaveDocument }) {
   const [defaultName, setDefaultName] = useState('');
   const [scanError, setScanError] = useState(null);
   const [noticeMessage, setNoticeMessage] = useState(null);
+  const [allPages, setAllPages] = useState([]);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const scanInProgressRef = useRef(false);
   const cacheRef = useRef({});
@@ -76,6 +78,8 @@ export function usePassportFlow({ onSaveDocument }) {
     setPreviewBase64(null);
     setOriginalPreviewUri(null);
     setDefaultName('');
+    setAllPages([]);
+    setActiveIndex(0);
   }, []);
 
   useEffect(() => {
@@ -176,6 +180,17 @@ export function usePassportFlow({ onSaveDocument }) {
       setWatermark(null);
       setSignatureCache({});
       setPreviewBase64(null);
+      setAllPages([
+        {
+          uri: result.uri,
+          cropCorners: null,
+          filter: 'colour',
+          rotation: 0,
+          blurInfo: { isBlurry: false, partialBlur: false, score: null, dismissed: false },
+          edits: null,
+        },
+      ]);
+      setActiveIndex(0);
       setDefaultName(formatDefaultDocumentName(new Date(), 'Passport'));
       setStep('preview');
       runBlurCheck(result.uri);
@@ -231,6 +246,94 @@ export function usePassportFlow({ onSaveDocument }) {
     []
   );
 
+  const buildCurrentSnapshot = useCallback(
+    () => ({
+      uri: pageUri,
+      cropCorners,
+      filter,
+      rotation,
+      blurInfo,
+      edits,
+    }),
+    [blurInfo, cropCorners, edits, filter, pageUri, rotation]
+  );
+
+  const loadPageState = useCallback((entry) => {
+    if (!entry) return;
+    setPageUri(entry.uri);
+    setOriginalPreviewUri(entry.uri);
+    setCropCorners(entry.cropCorners || null);
+    setFilter(entry.filter || 'colour');
+    setRotation(entry.rotation || 0);
+    setBlurInfo(
+      entry.blurInfo || { isBlurry: false, partialBlur: false, score: null, dismissed: false }
+    );
+    setEdits(entry.edits || null);
+    setPreviewBase64(null);
+  }, []);
+
+  const addPage = useCallback(async () => {
+    if (scanInProgressRef.current || isSaving) {
+      return;
+    }
+    scanInProgressRef.current = true;
+    setIsScanning(true);
+    setScanError(null);
+    try {
+      const result = await openSinglePageScanner('PASSPORT PAGE (open flat)');
+      if (!result?.uri) {
+        return;
+      }
+      const nextEntry = {
+        uri: result.uri,
+        cropCorners: null,
+        filter: 'colour',
+        rotation: 0,
+        blurInfo: { isBlurry: false, partialBlur: false, score: null, dismissed: false },
+        edits: null,
+      };
+      const base = allPages.length > 0 ? [...allPages] : [buildCurrentSnapshot()];
+      base[activeIndex] = buildCurrentSnapshot();
+      const nextIndex = base.length;
+      base.push(nextEntry);
+      setAllPages(base);
+      setActiveIndex(nextIndex);
+      loadPageState(nextEntry);
+      runBlurCheck(result.uri);
+    } catch {
+      setScanError(SCANNER_ERROR_MESSAGE);
+    } finally {
+      scanInProgressRef.current = false;
+      setIsScanning(false);
+    }
+  }, [activeIndex, allPages, buildCurrentSnapshot, isSaving, loadPageState, runBlurCheck]);
+
+  const goToPage = useCallback(
+    (targetIdx) => {
+      const base = allPages.length > 0 ? [...allPages] : [buildCurrentSnapshot()];
+      if (targetIdx < 0 || targetIdx >= base.length || targetIdx === activeIndex) {
+        return;
+      }
+      base[activeIndex] = buildCurrentSnapshot();
+      setAllPages(base);
+      setActiveIndex(targetIdx);
+      loadPageState(base[targetIdx]);
+    },
+    [activeIndex, allPages, buildCurrentSnapshot, loadPageState]
+  );
+
+  const deleteCurrentPage = useCallback(() => {
+    const base = allPages.length > 0 ? [...allPages] : [buildCurrentSnapshot()];
+    if (base.length <= 1) {
+      return;
+    }
+    const next = base.filter((_, idx) => idx !== activeIndex);
+    const nextIdx = Math.min(activeIndex, next.length - 1);
+    setAllPages(next);
+    setActiveIndex(nextIdx);
+    loadPageState(next[nextIdx]);
+  }, [activeIndex, allPages, buildCurrentSnapshot, loadPageState]);
+
   const continueToSave = useCallback(() => {
     if (!pageUri) {
       return;
@@ -250,16 +353,18 @@ export function usePassportFlow({ onSaveDocument }) {
       const trimmed = typeof name === 'string' ? name.trim() : '';
       const finalName = trimmed.length > 0 ? trimmed : defaultName;
 
+      const finalPages = allPages.length > 0 ? [...allPages] : [buildCurrentSnapshot()];
+      finalPages[activeIndex] = buildCurrentSnapshot();
+
       setIsSaving(true);
-      setSavingMessage(`${filter === 'original' ? 'Preparing' : 'Enhancing'} passport page...`);
+      setSavingMessage(
+        finalPages.length > 1
+          ? `Preparing ${finalPages.length} passport pages...`
+          : `${filter === 'original' ? 'Preparing' : 'Enhancing'} passport page...`
+      );
       try {
         const pdfResult = await createPassportPdf({
-          pageUri,
-          cropCorners,
-          filter,
-          rotation,
-          enhanced: filter !== 'original',
-          pageEdits: edits,
+          pages: finalPages,
           watermark,
           signatureImageById: signatureCache,
           fileSizePreset,
@@ -275,13 +380,13 @@ export function usePassportFlow({ onSaveDocument }) {
         const saved = await onSaveDocument({
           pdfUri: pdfResult.pdfUri,
           name: finalName,
-          pageCount: 1,
+          pageCount: pdfResult.pageCount,
           pageJpgUris: pdfResult.pageJpgUris,
           folderId,
         });
         if (saved) {
           if (pdfResult.fallbackCount > 0) {
-            setNoticeMessage('Passport page could not be enhanced and was saved as original.');
+            setNoticeMessage('One or more passport pages could not be enhanced and were saved as original.');
           }
           resetAll();
           return true;
@@ -295,7 +400,7 @@ export function usePassportFlow({ onSaveDocument }) {
         setSavingMessage('');
       }
     },
-    [cropCorners, defaultName, edits, filter, isSaving, onSaveDocument, pageUri, resetAll, rotation, signatureCache, watermark]
+    [activeIndex, allPages, buildCurrentSnapshot, defaultName, filter, isSaving, onSaveDocument, pageUri, resetAll, signatureCache, watermark]
   );
 
   const discard = useCallback(() => {
@@ -334,6 +439,11 @@ export function usePassportFlow({ onSaveDocument }) {
     clearNoticeMessage,
     startPassportScan,
     retake,
+    addPage,
+    goToPage,
+    deleteCurrentPage,
+    pageCount: Math.max(1, allPages.length),
+    activePageIndex: activeIndex,
     rotate90,
     setEnhanced: (val) => setFilter(val ? 'colour' : 'original'),
     continueToSave,

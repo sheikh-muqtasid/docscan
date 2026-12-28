@@ -31,6 +31,11 @@ export function PassportPreviewModal({
   onOpenEditTools,
   onRotate,
   onRetake,
+  onAddPage,
+  onGoToPage,
+  onDeletePage,
+  pageCount = 1,
+  activePageIndex = 0,
   onDismissBlur,
   onSavePdf,
   onDiscard,
@@ -88,7 +93,9 @@ export function PassportPreviewModal({
               <Ionicons name="arrow-back" size={22} color={colors.text} />
             </Pressable>
             <View>
-              <Text style={styles.title}>Passport Preview</Text>
+              <Text style={styles.title}>
+                {pageCount > 1 ? `Passport (${activePageIndex + 1}/${pageCount})` : 'Passport Preview'}
+              </Text>
               <Text style={styles.subtitle}>
                 Real size (125 × 88 mm){rotation !== 0 ? ` • ${rotation}°` : ''}
               </Text>
@@ -226,7 +233,57 @@ export function PassportPreviewModal({
               <Ionicons name="camera-outline" size={18} color={colors.primary} />
               <Text style={styles.toolText}>Retake</Text>
             </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.toolBtn, pressed && styles.toolPressed]}
+              onPress={onAddPage}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Add passport page"
+            >
+              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+              <Text style={styles.toolText}>Add</Text>
+            </Pressable>
+            {pageCount > 1 ? (
+              <Pressable
+                style={({ pressed }) => [styles.toolBtn, pressed && styles.toolPressed]}
+                onPress={onDeletePage}
+                disabled={isBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Delete current passport page"
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                <Text style={[styles.toolText, { color: colors.danger }]}>Delete</Text>
+              </Pressable>
+            ) : null}
           </View>
+
+          {pageCount > 1 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+              <Pressable
+                style={[styles.editChip, activePageIndex === 0 && styles.disabled]}
+                disabled={activePageIndex === 0 || isBusy}
+                onPress={() => onGoToPage?.(activePageIndex - 1)}
+                accessibilityRole="button"
+                accessibilityLabel="Previous passport page"
+              >
+                <Ionicons name="chevron-back" size={16} color={colors.primary} />
+                <Text style={styles.editChipText}>Prev</Text>
+              </Pressable>
+              <Text style={styles.subtitle}>
+                Page {activePageIndex + 1} of {pageCount}
+              </Text>
+              <Pressable
+                style={[styles.editChip, activePageIndex >= pageCount - 1 && styles.disabled]}
+                disabled={activePageIndex >= pageCount - 1 || isBusy}
+                onPress={() => onGoToPage?.(activePageIndex + 1)}
+                accessibilityRole="button"
+                accessibilityLabel="Next passport page"
+              >
+                <Text style={styles.editChipText}>Next</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+              </Pressable>
+            </View>
+          ) : null}
 
           <View style={styles.actions}>
             <Pressable
