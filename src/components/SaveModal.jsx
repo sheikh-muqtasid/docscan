@@ -69,7 +69,19 @@ export function SaveModal({
       <KeyboardAvoidingView style={styles.keyboardContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" bounces={false}>
           <View style={styles.card}>
-            <Text style={styles.title}>Save Document</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+              <Pressable
+                onPress={onDiscard}
+                disabled={isSaving}
+                style={({ pressed }) => [{ padding: 6, marginLeft: -6, borderRadius: RADII.pill }, pressed && styles.chipPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+              >
+                <Ionicons name="arrow-back" size={22} color={colors.text} />
+              </Pressable>
+              <Text style={[styles.title, { flex: 1, textAlign: 'center', marginBottom: 0 }]}>Save Document</Text>
+              <View style={{ width: 34 }} />
+            </View>
             <Text style={styles.subtitle}>
               {pageCount > 0 ? `${formatPageCount(pageCount)} ready as PDF` : 'Your PDF is ready'}
             </Text>

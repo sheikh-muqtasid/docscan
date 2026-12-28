@@ -561,7 +561,7 @@ export function OcrTextModal({
             )}
           </Pressable>
           <Text style={styles.hintText}>
-            Use High-Accuracy AI OCR (requires free Gemini API key in Settings) for Urdu Nastaliq & handwriting. Offline English OCR stays private on your phone.
+            Use High-Accuracy AI OCR for Urdu Nastaliq & handwriting (requires internet). Offline English OCR stays private on your phone.
           </Text>
 
           {tab === 'text' ? (

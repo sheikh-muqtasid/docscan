@@ -1440,24 +1440,37 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
         visible={Boolean(translateState)}
         initialText={translateState?.text || ''}
         initialSource={translateState?.source || 'en'}
-        onClose={() => setTranslateState(null)}
+        onClose={() => {
+          const fromSettings = Boolean(translateState?.fromSettings);
+          setTranslateState(null);
+          if (fromSettings) setIsSettingsVisible(true);
+        }}
       />
 
       <UrduOcrTestModal
         visible={isUrduTestVisible}
-        onClose={() => setIsUrduTestVisible(false)}
+        onClose={() => {
+          setIsUrduTestVisible(false);
+          setIsSettingsVisible(true);
+        }}
       />
 
       <LockSettingsModal
         visible={isLockSettingsVisible}
-        onClose={() => setIsLockSettingsVisible(false)}
+        onClose={() => {
+          setIsLockSettingsVisible(false);
+          setIsSettingsVisible(true);
+        }}
       />
 
       <AccountModal
         visible={isAccountVisible}
         account={account}
         onAccountChange={handleAccountChange}
-        onClose={() => setIsAccountVisible(false)}
+        onClose={() => {
+          setIsAccountVisible(false);
+          setIsSettingsVisible(true);
+        }}
       />
 
       <PasswordPromptModal
@@ -1490,7 +1503,7 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
         }}
         onOpenTranslate={() => {
           setIsSettingsVisible(false);
-          setTranslateState({ text: '', source: 'en' });
+          setTranslateState({ text: '', source: 'en', fromSettings: true });
         }}
         onOpenUrduTest={() => {
           setIsSettingsVisible(false);

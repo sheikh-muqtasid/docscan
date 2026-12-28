@@ -162,7 +162,7 @@ export function usePassportFlow({ onSaveDocument }) {
     setIsScanning(true);
     setScanError(null);
     try {
-      const result = await openSinglePageScanner('Passport');
+      const result = await openSinglePageScanner('PASSPORT PHOTO PAGE (open flat)');
       if (!result?.uri) {
         return;
       }
@@ -195,7 +195,7 @@ export function usePassportFlow({ onSaveDocument }) {
     setIsScanning(true);
     setScanError(null);
     try {
-      const result = await openSinglePageScanner('Passport');
+      const result = await openSinglePageScanner('PASSPORT PHOTO PAGE (open flat)');
       if (!result?.uri) {
         return;
       }

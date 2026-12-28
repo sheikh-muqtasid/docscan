@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SIZES, SPACING, useTheme } from '../constants/theme';
-import { clearAiOcrKey, loadAiOcrKey, saveAiOcrKey } from '../services/aiOcrService';
 import { PAGE_SIZE_OPTIONS } from '../services/pdfService';
 import { formatDateTime } from '../utils/format';
 
@@ -40,33 +39,6 @@ export function SettingsModal({
   const styles = useMemo(() => createStyles(colors, shadows), [colors, shadows]);
   const topPadding = Math.max(insets.top, SPACING.md);
   const bottomPadding = Math.max(insets.bottom, SPACING.lg);
-  const [aiKeyInput, setAiKeyInput] = useState('');
-  const [aiKeySaved, setAiKeySaved] = useState(false);
-
-  useEffect(() => {
-    if (!visible) return;
-    loadAiOcrKey().then((k) => {
-      setAiKeyInput(k);
-      setAiKeySaved(Boolean(k));
-    });
-  }, [visible]);
-
-  const handleSaveAiKey = async () => {
-    try {
-      const saved = await saveAiOcrKey(aiKeyInput);
-      setAiKeySaved(Boolean(saved));
-      Alert.alert(saved ? 'Saved' : 'Cleared', saved ? 'Gemini API key saved encrypted on this phone.' : 'AI OCR API key removed.');
-    } catch {
-      Alert.alert('Error', 'Could not save API key.');
-    }
-  };
-
-  const handleClearAiKey = async () => {
-    await clearAiOcrKey();
-    setAiKeyInput('');
-    setAiKeySaved(false);
-    Alert.alert('Cleared', 'AI OCR API key removed.');
-  };
 
   const appVersion = Constants.expoConfig?.version || '1.7.0';
   const versionCode = Constants.expoConfig?.android?.versionCode || 10;
@@ -308,46 +280,6 @@ export function SettingsModal({
                 <Text style={styles.segmentText}>Urdu OCR Test (Debug only)</Text>
               </Pressable>
             ) : null}
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.rowTitle}>High-Accuracy AI OCR (Optional, Online)</Text>
-            <Text style={styles.rowSubtitle}>
-              For Urdu Nastaliq & handwriting. Enter your free Gemini API key (aistudio.google.com/apikey). Stored encrypted on this phone; only used when you tap AI OCR.
-            </Text>
-            <TextInput
-              style={styles.input}
-              value={aiKeyInput}
-              onChangeText={setAiKeyInput}
-              placeholder="Paste Gemini API key (AIza...)"
-              placeholderTextColor={colors.textMuted}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              accessibilityLabel="Gemini API key"
-            />
-            <View style={styles.segmentRow}>
-              <Pressable
-                style={({ pressed }) => [styles.segmentBtn, styles.segmentSelected, pressed && styles.pressed]}
-                onPress={handleSaveAiKey}
-                accessibilityRole="button"
-                accessibilityLabel="Save AI OCR key"
-              >
-                <Text style={[styles.segmentText, styles.segmentTextSelected]}>
-                  {aiKeySaved ? 'Update key' : 'Save key'}
-                </Text>
-              </Pressable>
-              {aiKeySaved ? (
-                <Pressable
-                  style={({ pressed }) => [styles.segmentBtn, pressed && styles.pressed]}
-                  onPress={handleClearAiKey}
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove AI OCR key"
-                >
-                  <Text style={styles.segmentText}>Remove</Text>
-                </Pressable>
-              ) : null}
-            </View>
           </View>
 
           <View style={styles.versionBox}>

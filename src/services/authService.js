@@ -135,3 +135,17 @@ export async function signOutFromGoogle() {
   }
   await clearAccount();
 }
+
+/**
+ * Signs out of the cached Google session and immediately opens the native
+ * account picker so the user can choose a different Gmail account.
+ */
+export async function switchGoogleAccount() {
+  ensureConfigured();
+  try {
+    await GoogleSignin.signOut();
+  } catch {
+    // Continue to picker even if signOut fails.
+  }
+  return signInWithGoogle();
+}

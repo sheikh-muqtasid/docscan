@@ -6,7 +6,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SIZES, SPACING, useTheme } from '../constants/theme';
-import { signInWithGoogle, signOutFromGoogle } from '../services/authService';
+import { signInWithGoogle, signOutFromGoogle, switchGoogleAccount } from '../services/authService';
 import { formatDateTime } from '../utils/format';
 
 export function AccountModal({ visible, account, onAccountChange, onClose }) {
@@ -26,6 +26,21 @@ export function AccountModal({ visible, account, onAccountChange, onClose }) {
       }
     } catch (err) {
       setErrorMsg(err?.message || 'Could not complete Google sign-in.');
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  const handleSwitchAccount = async () => {
+    setErrorMsg('');
+    setIsWorking(true);
+    try {
+      const saved = await switchGoogleAccount();
+      if (saved) {
+        onAccountChange?.(saved);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not switch Google account.');
     } finally {
       setIsWorking(false);
     }
@@ -85,6 +100,30 @@ export function AccountModal({ visible, account, onAccountChange, onClose }) {
               {account.signedInAt ? (
                 <Text style={styles.meta}>Signed in {formatDateTime(account.signedInAt)}</Text>
               ) : null}
+
+              {errorMsg ? (
+                <View style={styles.errorBox}>
+                  <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
+                  <Text style={styles.errorText}>{errorMsg}</Text>
+                </View>
+              ) : null}
+
+              <Pressable
+                style={({ pressed }) => [styles.googleBtn, isWorking && styles.disabledBtn, pressed && styles.pressed]}
+                onPress={handleSwitchAccount}
+                disabled={isWorking}
+                accessibilityRole="button"
+                accessibilityLabel="Switch Google account"
+              >
+                {isWorking ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="swap-horizontal-outline" size={18} color="#FFFFFF" />
+                    <Text style={styles.googleBtnText}>Switch account</Text>
+                  </>
+                )}
+              </Pressable>
 
               <Pressable
                 style={({ pressed }) => [styles.signOutBtn, pressed && styles.pressed]}
