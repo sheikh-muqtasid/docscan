@@ -10,7 +10,11 @@ import {
 } from './cryptoService';
 
 const KEY_FILE = 'ai_ocr_key.enc';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+];
 
 function getKeyFile() {
   const dir = new Directory(Paths.document, 'scans');
@@ -69,43 +73,52 @@ export async function recognizeImageWithAiOcr(uri, apiKey) {
     throw new Error('Could not read page image for AI OCR.');
   }
   const base64 = await file.base64();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
-
   const prompt =
     'Transcribe ALL text in this scanned document image exactly as written. ' +
     'This may include Urdu (Nastaliq or Naskh), English, numbers, dates, tables, or handwriting. ' +
     'Preserve the natural reading order and line breaks. ' +
     'Output ONLY the transcribed text. Do not translate, summarize, add commentary, or wrap in markdown code fences.';
 
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
+  const payloadBody = JSON.stringify({
+    contents: [
+      {
+        parts: [
+          { text: prompt },
           {
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType: 'image/jpeg',
-                  data: base64,
-                },
-              },
-            ],
+            inlineData: {
+              mimeType: 'image/jpeg',
+              data: base64,
+            },
           },
         ],
-        generationConfig: {
-          temperature: 0,
-        },
-      }),
-    });
-  } catch {
-    throw new Error('Could not reach Gemini AI OCR. Check your internet connection.');
-  }
+      },
+    ],
+    generationConfig: {
+      temperature: 0,
+    },
+  });
 
-  if (!response.ok) {
+  let response = null;
+  let lastStatus = 0;
+  for (const model of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payloadBody,
+      });
+    } catch {
+      throw new Error('Could not reach Gemini AI OCR. Check your internet connection.');
+    }
+    if (response.ok) {
+      break;
+    }
+    lastStatus = response.status;
+    if (response.status === 404) {
+      // Model retired or unavailable for this key; try next live fallback model.
+      continue;
+    }
     if (response.status === 400 || response.status === 403) {
       throw new Error('AI OCR API key was rejected. Check your Gemini API key in Settings.');
     }
@@ -113,6 +126,10 @@ export async function recognizeImageWithAiOcr(uri, apiKey) {
       throw new Error('Gemini free quota limit reached. Please wait a moment and try again.');
     }
     throw new Error(`AI OCR failed (HTTP ${response.status}). Please try again.`);
+  }
+
+  if (!response || !response.ok) {
+    throw new Error(`AI OCR failed (HTTP ${lastStatus || 404}). Please try again.`);
   }
 
   const data = await response.json();
