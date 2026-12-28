@@ -331,8 +331,9 @@ export function EditToolsModal({
           const ny = Math.max(0, Math.min(1, evt.nativeEvent.locationY / h));
 
           if (ds?.mode === 'move' && ds.item) {
-            const dx = nx - ds.nx;
-            const dy = ny - ds.ny;
+            const z = Math.max(1, s.zoom || 1);
+            const dx = gestureState.dx / (w * z);
+            const dy = gestureState.dy / (h * z);
             const listKey =
               ds.item.kind === 'signature'
                 ? 'signatures'
@@ -855,8 +856,18 @@ export function EditToolsModal({
                       />
                     );
                   }
+                  const isHighlighter = stroke.kind === 'highlighter';
                   return (
-                    <View key={stroke.id || `st-${sIdx}`} pointerEvents="none" style={StyleSheet.absoluteFill}>
+                    <View
+                      key={stroke.id || `st-${sIdx}`}
+                      pointerEvents="none"
+                      collapsable={false}
+                      needsOffscreenAlphaCompositing={isHighlighter}
+                      style={[
+                        StyleSheet.absoluteFill,
+                        isHighlighter ? { opacity: 0.34 } : null,
+                      ]}
+                    >
                       {pts.slice(1).map((p, i) =>
                         renderLineSegment(
                           `s-${sIdx}-${i}`,
@@ -866,7 +877,7 @@ export function EditToolsModal({
                           p.y * fittedH,
                           sw,
                           stroke.color || '#1D4ED8',
-                          op
+                          1
                         )
                       )}
                     </View>
@@ -915,6 +926,7 @@ export function EditToolsModal({
                   return (
                     <Pressable
                       key={sig.id}
+                      pointerEvents={tool === 'select' && isSel ? 'none' : 'auto'}
                       onPress={() => {
                         setSelectedItem({ kind: 'signature', id: sig.id });
                         setTool('select');
@@ -950,6 +962,7 @@ export function EditToolsModal({
                   return (
                     <Pressable
                       key={t.id}
+                      pointerEvents={tool === 'select' && isSel ? 'none' : 'auto'}
                       onPress={() => {
                         setSelectedItem({ kind: 'text', id: t.id });
                         setTool('select');

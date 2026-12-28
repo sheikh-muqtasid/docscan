@@ -285,12 +285,11 @@ export function getShortDocId(docId) {
 /**
  * Builds the text lines for a traceable watermark. Requires both userName and office.
  */
-export function buildTraceableWatermarkText({ userName, office, docId, timestamp }) {
+export function buildTraceableWatermarkText({ userName, office, timestamp }) {
   const name = String(userName || '').trim();
   const off = String(office || '').trim();
-  const shortId = getShortDocId(docId);
   const ts = timestamp || formatWatermarkTimestamp();
-  return `${name} • ${off}\n${ts} • ID:${shortId}`;
+  return `${name} • ${off}\n${ts}`;
 }
 
 /**

@@ -80,7 +80,7 @@ try {
     assert.ok(text.includes('Ali Khan'));
     assert.ok(text.includes('NTC HQ Islamabad'));
     assert.ok(text.includes('2026-12-25 11:30'));
-    assert.ok(text.includes('ID:AB12CD'));
+    assert.ok(!text.includes('ID:'));
   });
 
   test('Redaction permanently overwrites masked RGBA pixels with solid black and preserves unmasked pixels', () => {
