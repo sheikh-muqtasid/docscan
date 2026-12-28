@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   pdfPageSize: 'auto_a4', // 'auto_a4' | 'fit_to_scan' | 'a4_portrait'
   watermarkUserName: '',
   watermarkOffice: '',
-  blockScreenshots: true,
+  blockScreenshots: false,
 };
 
 const VALID_THEME_MODES = new Set(['system', 'light', 'dark']);

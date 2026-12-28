@@ -84,7 +84,7 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
       watermarkOffice: s.watermarkOffice || '',
     };
   });
-  const [blockScreenshots, setBlockScreenshots] = useState(() => loadSettingsSync().blockScreenshots);
+  const [blockScreenshots, setBlockScreenshots] = useState(() => Boolean(loadSettingsSync().blockScreenshots));
   const [isScanMenuVisible, setIsScanMenuVisible] = useState(false);
   const [jpgPickerDoc, setJpgPickerDoc] = useState(null);
   const [actionMenuDoc, setActionMenuDoc] = useState(null);

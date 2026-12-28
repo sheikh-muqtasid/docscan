@@ -30,7 +30,7 @@ export function SettingsModal({
   onOpenAppLock,
   account = null,
   onOpenAccount,
-  blockScreenshots = true,
+  blockScreenshots = false,
   onToggleBlockScreenshots,
   onClose,
 }) {
@@ -247,7 +247,7 @@ export function SettingsModal({
               <View style={styles.toggleText}>
                 <Text style={styles.rowTitle}>Block screenshots & hide in recents</Text>
                 <Text style={styles.rowSubtitle}>
-                  On by default. Keeps scanned documents hidden from screenshots and the recent-apps switcher.
+                  Off by default. Turn on to hide scanned documents from screenshots and the recent-apps switcher.
                 </Text>
               </View>
               <Switch

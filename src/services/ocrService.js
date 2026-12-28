@@ -20,10 +20,32 @@ import {
 } from './pdfService';
 import { clamp01 } from './editLayerService';
 
-const { DocScanOcr } = NativeModules;
+const { DocScanOcr, DocScanUrduOcr } = NativeModules;
 
 export function isOcrAvailable() {
   return Boolean(DocScanOcr && typeof DocScanOcr.recognizeImage === 'function');
+}
+
+export function isUrduOcrAvailable() {
+  return Boolean(DocScanUrduOcr && typeof DocScanUrduOcr.recognizeImageUrdu === 'function');
+}
+
+/**
+ * Offline Urdu OCR (Beta) via Tesseract4Android + bundled urd.traineddata (1.33 MB).
+ * Works best on clean printed Naskh/modern Urdu. Check output before official use.
+ */
+export async function recognizeImageTextUrdu(uri) {
+  if (!isUrduOcrAvailable()) {
+    throw new Error('Urdu OCR requires the Android native build.');
+  }
+  const result = await DocScanUrduOcr.recognizeImageUrdu(uri);
+  return {
+    text: typeof result?.text === 'string' ? result.text.trim() : '',
+    words: Array.isArray(result?.words) ? result.words : [],
+    imageWidth: Number(result?.imageWidth) || 0,
+    imageHeight: Number(result?.imageHeight) || 0,
+    engine: 'tesseract-urd',
+  };
 }
 
 /**

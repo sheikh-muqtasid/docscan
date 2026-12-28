@@ -17,12 +17,14 @@ import {
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
+import * as Print from 'expo-print';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SIZES, SPACING, useTheme } from '../constants/theme';
 import {
   createSearchablePdfFile,
   recognizeImageText,
+  recognizeImageTextUrdu,
 } from '../services/ocrService';
 import {
   OFFICE_MIME_TYPES,
@@ -70,21 +72,24 @@ export function OcrTextModal({
     setTableRows(allWords.length > 0 ? groupWordsIntoTable(allWords) : [['']]);
   }, [visible, document]);
 
-  const runOcr = async () => {
+  const runOcr = async (lang = 'en') => {
     const jpgs = Array.isArray(document?.jpgFileNames) ? document.jpgFileNames : [];
     if (jpgs.length === 0) {
       Alert.alert('No page images', 'This document has no saved page images to scan for text.');
       return;
     }
 
+    const isUrdu = lang === 'ur';
     setIsBusy(true);
-    setBusyMessage(`Reading text (page 1 of ${jpgs.length})...`);
+    setBusyMessage(`Reading ${isUrdu ? 'Urdu' : 'English'} text (page 1 of ${jpgs.length})...`);
     try {
       const results = [];
       for (let i = 0; i < jpgs.length; i += 1) {
-        setBusyMessage(`Reading text (page ${i + 1} of ${jpgs.length})...`);
+        setBusyMessage(`Reading ${isUrdu ? 'Urdu' : 'English'} text (page ${i + 1} of ${jpgs.length})...`);
         const uri = await decryptStoredFileToTemp(jpgs[i]);
-        const pageOcr = await recognizeImageText(uri);
+        const pageOcr = isUrdu
+          ? await recognizeImageTextUrdu(uri)
+          : await recognizeImageText(uri);
         results.push(pageOcr);
       }
       const joined = results
@@ -94,7 +99,7 @@ export function OcrTextModal({
       setOcrPages(results);
       setFullText(joined);
       const allWords = results.flatMap((r) => (Array.isArray(r.words) ? r.words : []));
-      setTableRows(groupWordsIntoTable(allWords));
+      setTableRows(allWords.length > 0 ? groupWordsIntoTable(allWords) : [['']]);
       await onSaveOcrMetadata?.({ docId: document.id, ocrText: joined, ocrPages: results });
     } catch (error) {
       Alert.alert('OCR failed', error?.message || 'Could not recognize text on this device.');
@@ -206,6 +211,75 @@ export function OcrTextModal({
         },
       },
     ]);
+  };
+
+  const handleExportTextPdf = async () => {
+    const trimmed = String(fullText || '').trim();
+    if (!trimmed) {
+      Alert.alert('No text', 'Run OCR first so there is text to export as PDF.');
+      return;
+    }
+    setIsBusy(true);
+    setBusyMessage('Creating structured text PDF...');
+    try {
+      const escapeHtml = (s) =>
+        String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      const hasUrdu = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(trimmed);
+      const dir = hasUrdu ? 'rtl' : 'ltr';
+      const align = hasUrdu ? 'right' : 'left';
+      const sections = trimmed.split(/\n*---\s*Page\s+\d+\s*---\n*/i).filter((s) => s.trim().length > 0);
+      const bodyHtml = sections
+        .map((sec, idx) => {
+          const paras = sec
+            .split(/\n{2,}/)
+            .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`)
+            .join('');
+          const pageHeader = sections.length > 1 ? `<h2>Page ${idx + 1}</h2>` : '';
+          const brk = idx < sections.length - 1 ? '<div class="page-break"></div>' : '';
+          return `${pageHeader}${paras}${brk}`;
+        })
+        .join('');
+      const html = `<!DOCTYPE html>
+<html dir="${dir}">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    @page { size: A4; margin: 18mm; }
+    body { font-family: sans-serif; font-size: 13pt; line-height: 1.7; color: #0F172A; direction: ${dir}; text-align: ${align}; }
+    h1 { font-size: 16pt; margin: 0 0 12px 0; border-bottom: 1px solid #CBD5E1; padding-bottom: 6px; }
+    h2 { font-size: 12pt; color: #475569; margin: 14px 0 6px 0; }
+    p { margin: 0 0 10px 0; }
+    .page-break { page-break-after: always; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(document?.name || 'Extracted Text')}</h1>
+  ${bodyHtml}
+</body>
+</html>`;
+      const result = await Print.printToFileAsync({ html });
+      const pdfFile = new File(result.uri);
+      const b64 = await pdfFile.base64();
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const base = toSafeFileName(document?.name).replace(/\.pdf$/i, '');
+      deliverOfficeExport({
+        bytes,
+        fileName: `${base}_text.pdf`,
+        mimeType: 'application/pdf',
+        dialogTitle: 'Export Text as PDF',
+      });
+    } catch (error) {
+      Alert.alert('Export failed', error?.message || 'Could not create text PDF.');
+    } finally {
+      setIsBusy(false);
+      setBusyMessage('');
+    }
   };
 
   const handleExportDocx = async () => {
@@ -323,7 +397,7 @@ export function OcrTextModal({
           contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
           keyboardShouldPersistTaps="handled"
         >
-          <Pressable style={[styles.primaryBtn, isBusy && styles.disabled]} onPress={runOcr} disabled={isBusy}>
+          <Pressable style={[styles.primaryBtn, isBusy && styles.disabled]} onPress={() => runOcr('en')} disabled={isBusy}>
             {isBusy ? (
               <>
                 <ActivityIndicator size="small" color={colors.onPrimary} />
@@ -338,6 +412,20 @@ export function OcrTextModal({
               </>
             )}
           </Pressable>
+
+          <Pressable
+            style={[styles.secondaryBtn, isBusy && styles.disabled]}
+            onPress={() => runOcr('ur')}
+            disabled={isBusy}
+          >
+            <Ionicons name="language-outline" size={18} color={colors.primary} />
+            <Text style={styles.secondaryText}>
+              Recognize Urdu text (Beta, offline)
+            </Text>
+          </Pressable>
+          <Text style={styles.hintText}>
+            Urdu OCR (Beta) runs fully offline via Tesseract and works best on clean printed Naskh/modern Urdu. Check text before official use.
+          </Text>
 
           {tab === 'text' ? (
             <>
@@ -404,6 +492,11 @@ export function OcrTextModal({
                 <Pressable style={styles.exportBtn} onPress={handleExportDocx} disabled={isBusy}>
                   <Ionicons name="document-text-outline" size={18} color={colors.primary} />
                   <Text style={styles.exportText}>Export Word (.docx)</Text>
+                </Pressable>
+
+                <Pressable style={styles.exportBtn} onPress={handleExportTextPdf} disabled={isBusy}>
+                  <Ionicons name="document-outline" size={18} color={colors.primary} />
+                  <Text style={styles.exportText}>Export Text as PDF (.pdf)</Text>
                 </Pressable>
 
                 <View style={styles.toggleRow}>
@@ -497,6 +590,18 @@ const createStyles = (colors, shadows) =>
       gap: 6,
     },
     primaryText: { fontSize: 14, fontWeight: '700', color: colors.onPrimary },
+    secondaryBtn: {
+      minHeight: SIZES.minTouchTarget,
+      borderRadius: RADII.lg,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+    secondaryText: { fontSize: 14, fontWeight: '700', color: colors.primary },
     card: {
       backgroundColor: colors.card,
       borderRadius: RADII.lg,
