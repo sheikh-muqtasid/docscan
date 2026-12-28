@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   watermarkUserName: '',
   watermarkOffice: '',
   blockScreenshots: false,
+  screenshotsDefaultMigrated: true,
 };
 
 const VALID_THEME_MODES = new Set(['system', 'light', 'dark']);
@@ -44,9 +45,10 @@ export function loadSettingsSync() {
       watermarkOffice:
         typeof parsed?.watermarkOffice === 'string' ? parsed.watermarkOffice : '',
       blockScreenshots:
-        typeof parsed?.blockScreenshots === 'boolean'
+        parsed?.screenshotsDefaultMigrated === true && typeof parsed?.blockScreenshots === 'boolean'
           ? parsed.blockScreenshots
-          : DEFAULT_SETTINGS.blockScreenshots,
+          : false,
+      screenshotsDefaultMigrated: true,
     };
   } catch (error) {
     console.warn('Could not read app settings:', error?.message || 'unknown_error');
@@ -75,6 +77,7 @@ export async function saveSettings(partial) {
       typeof partial?.blockScreenshots === 'boolean'
         ? partial.blockScreenshots
         : current.blockScreenshots,
+    screenshotsDefaultMigrated: true,
   };
   const file = getSettingsFile();
   await file.write(JSON.stringify(next, null, 2));

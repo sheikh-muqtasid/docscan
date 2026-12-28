@@ -38,26 +38,14 @@ export async function recognizeImageTextUrdu(uri) {
   if (!isUrduOcrAvailable()) {
     throw new Error('Urdu OCR requires the Android native build.');
   }
-  const prep = await prepareTempHighContrastForOcr(uri);
-  const targetUri = prep?.uri || uri;
-  try {
-    const result = await DocScanUrduOcr.recognizeImageUrdu(targetUri);
-    return {
-      text: typeof result?.text === 'string' ? result.text.trim() : '',
-      words: Array.isArray(result?.words) ? result.words : [],
-      imageWidth: Number(result?.imageWidth) || 0,
-      imageHeight: Number(result?.imageHeight) || 0,
-      engine: 'tesseract-urd',
-    };
-  } finally {
-    if (prep?.file) {
-      try {
-        if (prep.file.exists) prep.file.delete();
-      } catch {
-        // Ignore cleanup error.
-      }
-    }
-  }
+  const result = await DocScanUrduOcr.recognizeImageUrdu(uri);
+  return {
+    text: typeof result?.text === 'string' ? result.text.trim() : '',
+    words: Array.isArray(result?.words) ? result.words : [],
+    imageWidth: Number(result?.imageWidth) || 0,
+    imageHeight: Number(result?.imageHeight) || 0,
+    engine: 'tesseract-urd',
+  };
 }
 
 /**

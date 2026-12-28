@@ -62,6 +62,7 @@ export function OcrTextModal({
   const [includePptText, setIncludePptText] = useState(true);
   const [tableRows, setTableRows] = useState([['']]);
   const [isBusy, setIsBusy] = useState(false);
+  const [busyLang, setBusyLang] = useState(''); // 'en' | 'ur' | ''
   const [busyMessage, setBusyMessage] = useState('');
 
   useEffect(() => {
@@ -83,6 +84,7 @@ export function OcrTextModal({
 
     const isUrdu = lang === 'ur';
     setIsBusy(true);
+    setBusyLang(lang);
     setBusyMessage(`Reading ${isUrdu ? 'Urdu' : 'English'} text (page 1 of ${jpgs.length})...`);
     try {
       const results = [];
@@ -93,6 +95,11 @@ export function OcrTextModal({
           ? await recognizeImageTextUrdu(uri)
           : await recognizeImageText(uri);
         results.push(pageOcr);
+        const partialJoined = results
+          .map((r, idx) => (jpgs.length > 1 ? `--- Page ${idx + 1} ---\n${r.text}` : r.text))
+          .join('\n\n')
+          .trim();
+        setFullText(partialJoined);
       }
       const joined = results
         .map((r, i) => (results.length > 1 ? `--- Page ${i + 1} ---\n${r.text}` : r.text))
@@ -103,10 +110,19 @@ export function OcrTextModal({
       const allWords = results.flatMap((r) => (Array.isArray(r.words) ? r.words : []));
       setTableRows(allWords.length > 0 ? groupWordsIntoTable(allWords) : [['']]);
       await onSaveOcrMetadata?.({ docId: document.id, ocrText: joined, ocrPages: results });
+      if (!joined) {
+        Alert.alert(
+          'No text found',
+          isUrdu
+            ? 'Tesseract could not find readable Urdu text on this page. Try a clearer, upright modern printed Urdu scan.'
+            : 'No readable English text was found.'
+        );
+      }
     } catch (error) {
       Alert.alert('OCR failed', error?.message || 'Could not recognize text on this device.');
     } finally {
       setIsBusy(false);
+      setBusyLang('');
       setBusyMessage('');
     }
   };
@@ -459,7 +475,7 @@ export function OcrTextModal({
           keyboardShouldPersistTaps="handled"
         >
           <Pressable style={[styles.primaryBtn, isBusy && styles.disabled]} onPress={() => runOcr('en')} disabled={isBusy}>
-            {isBusy ? (
+            {isBusy && busyLang !== 'ur' ? (
               <>
                 <ActivityIndicator size="small" color={colors.onPrimary} />
                 <Text style={styles.primaryText}>{busyMessage || 'Working...'}</Text>
@@ -479,10 +495,19 @@ export function OcrTextModal({
             onPress={() => runOcr('ur')}
             disabled={isBusy}
           >
-            <Ionicons name="language-outline" size={18} color={colors.primary} />
-            <Text style={styles.secondaryText}>
-              Recognize Urdu text (Beta, offline)
-            </Text>
+            {isBusy && busyLang === 'ur' ? (
+              <>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.secondaryText}>{busyMessage || 'Reading Urdu text...'}</Text>
+              </>
+            ) : (
+              <>
+                <Ionicons name="language-outline" size={18} color={colors.primary} />
+                <Text style={styles.secondaryText}>
+                  Recognize Urdu text (Beta, offline)
+                </Text>
+              </>
+            )}
           </Pressable>
           <Text style={styles.hintText}>
             Urdu OCR (Beta) runs fully offline via Tesseract and works best on clean printed Naskh/modern Urdu. Check text before official use.

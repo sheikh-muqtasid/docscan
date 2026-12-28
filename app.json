@@ -6,7 +6,7 @@
       "docscan",
       "com.googleusercontent.apps.657128051830-g0j4ukisa7pf0ifan5jtfu3ras6i8cho"
     ],
-    "version": "2.1.7",
+    "version": "2.1.8",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.docscan.poc",
-      "versionCode": 25,
+      "versionCode": 26,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
