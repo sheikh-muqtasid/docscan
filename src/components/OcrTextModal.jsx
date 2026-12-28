@@ -23,6 +23,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SIZES, SPACING, useTheme } from '../constants/theme';
 import {
+  loadAiOcrKey,
+  recognizeImageWithAiOcr,
+} from '../services/aiOcrService';
+import {
   createSearchablePdfFile,
   recognizeImageText,
   recognizeImageTextUrdu,
@@ -82,18 +86,34 @@ export function OcrTextModal({
       return;
     }
 
+    const isAi = lang === 'ai';
     const isUrdu = lang === 'ur';
+    let apiKey = '';
+    if (isAi) {
+      apiKey = await loadAiOcrKey();
+      if (!apiKey) {
+        Alert.alert(
+          'Gemini API key needed',
+          'Add your free Gemini API key in Settings → High-Accuracy AI OCR first.'
+        );
+        return;
+      }
+    }
+
     setIsBusy(true);
     setBusyLang(lang);
-    setBusyMessage(`Reading ${isUrdu ? 'Urdu' : 'English'} text (page 1 of ${jpgs.length})...`);
+    const label = isAi ? 'AI OCR' : isUrdu ? 'Urdu' : 'English';
+    setBusyMessage(`Reading ${label} (page 1 of ${jpgs.length})...`);
     try {
       const results = [];
       for (let i = 0; i < jpgs.length; i += 1) {
-        setBusyMessage(`Reading ${isUrdu ? 'Urdu' : 'English'} text (page ${i + 1} of ${jpgs.length})...`);
+        setBusyMessage(`Reading ${label} (page ${i + 1} of ${jpgs.length})...`);
         const uri = await decryptStoredFileToTemp(jpgs[i]);
-        const pageOcr = isUrdu
-          ? await recognizeImageTextUrdu(uri)
-          : await recognizeImageText(uri);
+        const pageOcr = isAi
+          ? await recognizeImageWithAiOcr(uri, apiKey)
+          : isUrdu
+            ? await recognizeImageTextUrdu(uri)
+            : await recognizeImageText(uri);
         results.push(pageOcr);
         const partialJoined = results
           .map((r, idx) => (jpgs.length > 1 ? `--- Page ${idx + 1} ---\n${r.text}` : r.text))
@@ -114,8 +134,8 @@ export function OcrTextModal({
         Alert.alert(
           'No text found',
           isUrdu
-            ? 'Tesseract could not find readable Urdu text on this page. Try a clearer, upright modern printed Urdu scan.'
-            : 'No readable English text was found.'
+            ? 'Offline Tesseract could not read this page. For Nastaliq Urdu or handwriting, try "High-Accuracy AI OCR".'
+            : 'No readable text was found.'
         );
       }
     } catch (error) {
@@ -125,6 +145,17 @@ export function OcrTextModal({
       setBusyLang('');
       setBusyMessage('');
     }
+  };
+
+  const confirmAndRunAiOcr = () => {
+    Alert.alert(
+      'Use High-Accuracy AI OCR?',
+      'This sends the selected page image(s) to Google Gemini over the internet for near-perfect Urdu Nastaliq, English, and handwriting transcription. Do not send classified official papers.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', onPress: () => runOcr('ai') },
+      ]
+    );
   };
 
   const handleSaveTextEdits = async () => {
@@ -475,7 +506,7 @@ export function OcrTextModal({
           keyboardShouldPersistTaps="handled"
         >
           <Pressable style={[styles.primaryBtn, isBusy && styles.disabled]} onPress={() => runOcr('en')} disabled={isBusy}>
-            {isBusy && busyLang !== 'ur' ? (
+            {isBusy && busyLang === 'en' ? (
               <>
                 <ActivityIndicator size="small" color={colors.onPrimary} />
                 <Text style={styles.primaryText}>{busyMessage || 'Working...'}</Text>
@@ -485,6 +516,26 @@ export function OcrTextModal({
                 <Ionicons name="scan-outline" size={18} color={colors.onPrimary} />
                 <Text style={styles.primaryText}>
                   {ocrPages.length > 0 ? 'Re-run English OCR (offline)' : 'Recognize English text (offline)'}
+                </Text>
+              </>
+            )}
+          </Pressable>
+
+          <Pressable
+            style={[styles.secondaryBtn, isBusy && styles.disabled]}
+            onPress={confirmAndRunAiOcr}
+            disabled={isBusy}
+          >
+            {isBusy && busyLang === 'ai' ? (
+              <>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.secondaryText}>{busyMessage || 'Reading with AI OCR...'}</Text>
+              </>
+            ) : (
+              <>
+                <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+                <Text style={styles.secondaryText}>
+                  High-Accuracy AI OCR (Urdu & English)
                 </Text>
               </>
             )}
@@ -504,13 +555,13 @@ export function OcrTextModal({
               <>
                 <Ionicons name="language-outline" size={18} color={colors.primary} />
                 <Text style={styles.secondaryText}>
-                  Recognize Urdu text (Beta, offline)
+                  Urdu OCR (Offline Naskh only)
                 </Text>
               </>
             )}
           </Pressable>
           <Text style={styles.hintText}>
-            Urdu OCR (Beta) runs fully offline via Tesseract and works best on clean printed Naskh/modern Urdu. Check text before official use.
+            Use High-Accuracy AI OCR (requires free Gemini API key in Settings) for Urdu Nastaliq & handwriting. Offline English OCR stays private on your phone.
           </Text>
 
           {tab === 'text' ? (

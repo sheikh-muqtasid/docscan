@@ -2,7 +2,7 @@
 // Never logs document names, file contents, or paths.
 
 import * as Print from 'expo-print';
-import { decryptFileToTempCache, deleteTempFileQuietly } from './cryptoService';
+import { decryptFileToTempCache } from './cryptoService';
 import { getDocumentFile } from './storageService';
 import { toSafeFileName } from '../utils/format';
 
@@ -16,9 +16,7 @@ export async function printDocument(document) {
   }
   const safeName = toSafeFileName(document.name).replace(/\s+/g, '_');
   const cachedFile = await decryptFileToTempCache(sourceFile, `docscan_share_${safeName}`);
-  try {
-    await Print.printAsync({ uri: cachedFile.uri });
-  } finally {
-    deleteTempFileQuietly(cachedFile);
-  }
+  // Keep docscan_share_* alive while Android Print Spooler reads it; DocScanCryptoModule
+  // automatically removes expired share/print files after 2 minutes.
+  await Print.printAsync({ uri: cachedFile.uri });
 }

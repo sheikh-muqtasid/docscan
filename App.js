@@ -37,7 +37,6 @@ function AppRoot() {
     const sub = AppState.addEventListener('change', (nextState) => {
       const cfg = loadLockConfigSync();
       if (nextState === 'background') {
-        clearTempCacheFiles();
         if (cfg.enabled) {
           backgroundAtRef.current = Date.now();
         }
