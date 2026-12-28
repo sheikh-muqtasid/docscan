@@ -18,6 +18,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SIZES, SPACING, useTheme } from '../constants/theme';
@@ -26,6 +27,7 @@ import {
   recognizeImageText,
   recognizeImageTextUrdu,
 } from '../services/ocrService';
+import { base64ToBytes } from '../services/pdfService';
 import {
   OFFICE_MIME_TYPES,
   buildDocxBytes,
@@ -231,7 +233,9 @@ export function OcrTextModal({
       const hasUrdu = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(trimmed);
       const dir = hasUrdu ? 'rtl' : 'ltr';
       const align = hasUrdu ? 'right' : 'left';
-      const sections = trimmed.split(/\n*---\s*Page\s+\d+\s*---\n*/i).filter((s) => s.trim().length > 0);
+      const sections = trimmed
+        .split(/\n*---\s*Page\s+\d+\s*---\n*/i)
+        .filter((s) => s.trim().length > 0);
       const bodyHtml = sections
         .map((sec, idx) => {
           const paras = sec
@@ -239,8 +243,8 @@ export function OcrTextModal({
             .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`)
             .join('');
           const pageHeader = sections.length > 1 ? `<h2>Page ${idx + 1}</h2>` : '';
-          const brk = idx < sections.length - 1 ? '<div class="page-break"></div>' : '';
-          return `${pageHeader}${paras}${brk}`;
+          const sep = idx < sections.length - 1 ? '<hr class="sep"/>' : '';
+          return `${pageHeader}${paras}${sep}`;
         })
         .join('');
       const html = `<!DOCTYPE html>
@@ -248,12 +252,11 @@ export function OcrTextModal({
 <head>
   <meta charset="utf-8" />
   <style>
-    @page { size: A4; margin: 18mm; }
-    body { font-family: sans-serif; font-size: 13pt; line-height: 1.7; color: #0F172A; direction: ${dir}; text-align: ${align}; }
-    h1 { font-size: 16pt; margin: 0 0 12px 0; border-bottom: 1px solid #CBD5E1; padding-bottom: 6px; }
-    h2 { font-size: 12pt; color: #475569; margin: 14px 0 6px 0; }
-    p { margin: 0 0 10px 0; }
-    .page-break { page-break-after: always; }
+    body { font-family: sans-serif; font-size: 13px; line-height: 1.75; color: #0F172A; margin: 0; padding: 28px; direction: ${dir}; text-align: ${align}; }
+    h1 { font-size: 18px; margin: 0 0 14px 0; border-bottom: 1px solid #CBD5E1; padding-bottom: 8px; }
+    h2 { font-size: 13px; color: #475569; margin: 16px 0 6px 0; }
+    p { margin: 0 0 10px 0; word-wrap: break-word; }
+    .sep { border: 0; border-top: 1px dashed #CBD5E1; margin: 18px 0; }
   </style>
 </head>
 <body>
@@ -261,12 +264,70 @@ export function OcrTextModal({
   ${bodyHtml}
 </body>
 </html>`;
-      const result = await Print.printToFileAsync({ html });
-      const pdfFile = new File(result.uri);
-      const b64 = await pdfFile.base64();
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+
+      let bytes = null;
+      try {
+        const result = await Print.printToFileAsync({
+          html,
+          width: 595,
+          height: 842,
+        });
+        if (result?.uri) {
+          const pdfFile = new File(result.uri);
+          const b64 = await pdfFile.base64();
+          bytes = base64ToBytes(b64);
+        }
+      } catch (printErr) {
+        if (hasUrdu) {
+          throw new Error(
+            'Android PDF renderer failed for Urdu text on this phone. Please use "Export Word (.docx)" instead.'
+          );
+        }
+        // Pure-JS pdf-lib fallback for English/Latin text (never fails on Android WebView).
+        const pdfDoc = await PDFDocument.create();
+        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const pageW = 595;
+        const pageH = 842;
+        const margin = 48;
+        const maxWidth = pageW - margin * 2;
+        const fontSize = 11;
+        const lineHeight = 16;
+        let page = pdfDoc.addPage([pageW, pageH]);
+        let y = pageH - margin;
+        const drawLine = (line) => {
+          if (y < margin + lineHeight) {
+            page = pdfDoc.addPage([pageW, pageH]);
+            y = pageH - margin;
+          }
+          page.drawText(line, { x: margin, y, size: fontSize, font, color: rgb(0.06, 0.09, 0.16) });
+          y -= lineHeight;
+        };
+        const rawLines = trimmed.replace(/[^\x09\x0A\x0D\x20-\x7E]/g, ' ').split(/\r?\n/);
+        for (const rawLine of rawLines) {
+          const words = rawLine.split(/\s+/).filter(Boolean);
+          if (words.length === 0) {
+            y -= lineHeight * 0.6;
+            continue;
+          }
+          let current = '';
+          for (const w of words) {
+            const candidate = current ? `${current} ${w}` : w;
+            if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+              current = candidate;
+            } else {
+              if (current) drawLine(current);
+              current = w;
+            }
+          }
+          if (current) drawLine(current);
+        }
+        bytes = await pdfDoc.save();
+        void printErr;
+      }
+
+      if (!bytes || bytes.length === 0) {
+        throw new Error('Could not generate PDF bytes.');
+      }
       const base = toSafeFileName(document?.name).replace(/\.pdf$/i, '');
       deliverOfficeExport({
         bytes,
