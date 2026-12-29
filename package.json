@@ -1,8 +1,9 @@
 {
   "name": "docscan",
-  "version": "2.2.6",
+  "version": "2.3.0",
   "main": "index.js",
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@shopify/react-native-skia": "2.14.0",

@@ -40,6 +40,7 @@ export function DocumentActionsModal({
   document,
   onEditTools,
   onOpenOcrExport,
+  onShareWithPassword,
   onManagePassword,
   onRename,
   onMove,
@@ -101,6 +102,14 @@ export function DocumentActionsModal({
               styles={styles}
             />
           ) : null}
+
+          <ActionRow
+            icon="shield-checkmark-outline"
+            label="Share PDF with password (AES-256)"
+            onPress={() => onShareWithPassword?.(document)}
+            colors={colors}
+            styles={styles}
+          />
 
           <ActionRow
             icon={document.lockHash ? 'lock-open-outline' : 'lock-closed-outline'}

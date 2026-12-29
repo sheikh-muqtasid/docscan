@@ -3,6 +3,7 @@
 
 import * as Sharing from 'expo-sharing';
 import { decryptFileToTempCache } from './cryptoService';
+import { encryptDocumentPdfForShare } from './pdfEncryptService';
 import { getDocumentFile } from './storageService';
 import { toSafeFileName, toSafeJpgFileName } from '../utils/format';
 export { printDocument } from './printService';
@@ -49,6 +50,18 @@ export async function shareDocument(document) {
   await Sharing.shareAsync(cachedFile.uri, {
     mimeType: 'application/pdf',
     dialogTitle: document.name || 'Share PDF',
+  });
+}
+
+export async function shareDocumentWithPassword(document, password) {
+  const isAvailable = await Sharing.isAvailableAsync();
+  if (!isAvailable) {
+    throw new Error('Sharing is not available on this device.');
+  }
+  const encryptedFile = await encryptDocumentPdfForShare(document, password);
+  await Sharing.shareAsync(encryptedFile.uri, {
+    mimeType: 'application/pdf',
+    dialogTitle: document.name || 'Share protected PDF',
   });
 }
 

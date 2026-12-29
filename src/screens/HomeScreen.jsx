@@ -37,6 +37,7 @@ import { SaveModal } from '../components/SaveModal';
 import { ScanButton } from '../components/ScanButton';
 import { ScanMenuModal } from '../components/ScanMenuModal';
 import { SettingsModal } from '../components/SettingsModal';
+import { SharePasswordModal } from '../components/SharePasswordModal';
 import { TextPromptModal } from '../components/TextPromptModal';
 import { TranslateModal } from '../components/TranslateModal';
 import { UrduOcrTestModal } from '../components/UrduOcrTestModal';
@@ -52,6 +53,7 @@ import {
   setQrHistoryEnabled,
 } from '../services/qrHistoryService';
 import { clearTempCacheFiles, setSecureScreen } from '../services/cryptoService';
+import { shareDocumentWithPassword } from '../services/shareService';
 import { loadSettingsSync, saveSettings } from '../services/settingsService';
 import { decryptStoredFileToTemp } from '../services/storageService';
 
@@ -88,6 +90,9 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
   const [isScanMenuVisible, setIsScanMenuVisible] = useState(false);
   const [jpgPickerDoc, setJpgPickerDoc] = useState(null);
   const [actionMenuDoc, setActionMenuDoc] = useState(null);
+  const [sharePasswordDoc, setSharePasswordDoc] = useState(null);
+  const [isSharePasswordWorking, setIsSharePasswordWorking] = useState(false);
+  const [sharePasswordError, setSharePasswordError] = useState('');
   const [ocrDoc, setOcrDoc] = useState(null);
   const [translateState, setTranslateState] = useState(null); // { text, source }
   const [isUrduTestVisible, setIsUrduTestVisible] = useState(false);
@@ -1278,6 +1283,11 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
           setActionMenuDoc(null);
           handleOpenSavedEditTools(doc);
         }}
+        onShareWithPassword={(doc) => {
+          setActionMenuDoc(null);
+          setSharePasswordError('');
+          setSharePasswordDoc(doc);
+        }}
         onManagePassword={(doc) => {
           setActionMenuDoc(null);
           setPasswordModalConfig({
@@ -1489,6 +1499,32 @@ export function HomeScreen({ account: propAccount = null, onAccountChange }) {
           cb?.(payload || {});
         }}
         onCancel={() => setPasswordModalConfig(null)}
+      />
+
+      <SharePasswordModal
+        visible={Boolean(sharePasswordDoc)}
+        documentName={sharePasswordDoc?.name || ''}
+        isWorking={isSharePasswordWorking}
+        errorMessage={sharePasswordError}
+        onConfirm={async (password) => {
+          if (!sharePasswordDoc || isSharePasswordWorking) return;
+          setIsSharePasswordWorking(true);
+          setSharePasswordError('');
+          try {
+            await shareDocumentWithPassword(sharePasswordDoc, password);
+            setSharePasswordDoc(null);
+          } catch (err) {
+            setSharePasswordError(err?.message || 'Could not encrypt PDF with password.');
+          } finally {
+            setIsSharePasswordWorking(false);
+          }
+        }}
+        onCancel={() => {
+          if (!isSharePasswordWorking) {
+            setSharePasswordError('');
+            setSharePasswordDoc(null);
+          }
+        }}
       />
 
       <SettingsModal
